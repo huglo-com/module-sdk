@@ -175,7 +175,7 @@ function assertGrantAuthorIsUserSubject(author: string): void {
 }
 
 /** Step 5: Verify Sig 1 (grant author). */
-async function verifyGrantSignature(
+export async function verifyGrantSignature(
   grant: SignedGrant,
   directory: DirectoryClient,
 ): Promise<void> {
@@ -194,7 +194,7 @@ async function verifyGrantSignature(
 }
 
 /** Step 6: Grant validity window. */
-function verifyGrantValidityWindow(
+export function verifyGrantValidityWindow(
   grant: SignedGrant["grant"],
   now = Date.now(),
 ): void {

@@ -35,14 +35,39 @@ describe("grant refresh", () => {
     return { grant, signature: signObject(grant, authorKeys.privateKey) };
   }
 
-  function successorOf(original: SignedGrant): SignedGrant {
+  function successorOf(
+    original: SignedGrant,
+    overrides: Partial<SignedGrant["grant"]> = {},
+  ): SignedGrant {
     const grant = {
       ...original.grant,
       grant_id: "g-successor",
       issued_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 30 * 24 * 3600_000).toISOString(),
+      ...overrides,
     };
     return { grant, signature: signObject(grant, authorKeys.privateKey) };
+  }
+
+  function directoryWithAuthor(): InMemoryDirectoryClient {
+    const directory = new InMemoryDirectoryClient();
+    directory.registerUser("huglo:user:user-1", authorKeys.publicKey);
+    return directory;
+  }
+
+  async function expectPredecessorIntact(
+    grantStore: InMemoryGrantStore,
+    original: SignedGrant,
+  ): Promise<void> {
+    expect(grantStore.size()).toBe(1);
+    expect(
+      await grantStore.find({
+        subject: original.grant.subject,
+        holder: original.grant.holder,
+        scope: original.grant.scope,
+        requester: original.grant.requester,
+      }),
+    ).toEqual(original);
   }
 
   it("signGrantRefreshRequest covers moduleId, grant_id, iat, and nonce", () => {
@@ -92,7 +117,7 @@ describe("grant refresh", () => {
   it("refreshGrant posts a signed payload and returns the successor", async () => {
     const original = buildGrant();
     const successor = successorOf(original);
-    const directory = new InMemoryDirectoryClient();
+    const directory = directoryWithAuthor();
     directory.setRefreshGrant(original.grant.grant_id, successor);
 
     let captured: { payload: unknown; signature: string } | undefined;
@@ -165,7 +190,7 @@ describe("grant refresh", () => {
       expires_at: new Date(now + DEFAULT_GRANT_REFRESH_THRESHOLD_MS).toISOString(),
     });
     const successor = successorOf(original);
-    const directory = new InMemoryDirectoryClient();
+    const directory = directoryWithAuthor();
     directory.setRefreshGrant(original.grant.grant_id, successor);
     const grantStore = new InMemoryGrantStore();
     await grantStore.save(original);
@@ -210,6 +235,7 @@ describe("grant refresh", () => {
     });
     expect(skipped).toBe(grant);
 
+    directory.registerUser("huglo:user:user-1", authorKeys.publicKey);
     const successor = successorOf(grant);
     directory.setRefreshGrant(grant.grant.grant_id, successor);
     const refreshed = await refreshGrantIfNeeded({
@@ -230,7 +256,7 @@ describe("grant refresh", () => {
       expires_at: new Date(now - 1_000).toISOString(),
     });
     const successor = successorOf(original);
-    const directory = new InMemoryDirectoryClient();
+    const directory = directoryWithAuthor();
     directory.setRefreshGrant(original.grant.grant_id, successor);
     const grantStore = new InMemoryGrantStore();
     await grantStore.save(original);
@@ -282,7 +308,7 @@ describe("grant refresh", () => {
       expires_at: new Date(now + 1_000).toISOString(),
     });
     const successor = successorOf(original);
-    const directory = new InMemoryDirectoryClient();
+    const directory = directoryWithAuthor();
     directory.setRefreshGrant(original.grant.grant_id, successor);
 
     const saved: SignedGrant[] = [];
@@ -306,6 +332,123 @@ describe("grant refresh", () => {
 
     expect(result).toEqual(successor);
     expect(saved).toEqual([successor]);
+  });
+
+  it("refreshGrant rejects a successor with an invalid author signature", async () => {
+    const original = buildGrant();
+    const successor = successorOf(original);
+    successor.signature = signObject(successor.grant, requesterKeys.privateKey);
+    const directory = directoryWithAuthor();
+    directory.setRefreshGrant(original.grant.grant_id, successor);
+
+    await expect(
+      refreshGrant({
+        directory,
+        moduleId,
+        privateKey: requesterKeys.privateKey,
+        grant: original,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_grant_signature" });
+  });
+
+  it("refreshGrantIfNeeded leaves the store intact when the successor signature is invalid", async () => {
+    const now = Date.parse("2026-06-01T00:00:00.000Z");
+    const original = buildGrant({
+      expires_at: new Date(now + 1_000).toISOString(),
+    });
+    const successor = successorOf(original);
+    successor.signature = signObject(successor.grant, requesterKeys.privateKey);
+    const directory = directoryWithAuthor();
+    directory.setRefreshGrant(original.grant.grant_id, successor);
+    const grantStore = new InMemoryGrantStore();
+    await grantStore.save(original);
+
+    await expect(
+      refreshGrantIfNeeded({
+        directory,
+        grantStore,
+        moduleId,
+        privateKey: requesterKeys.privateKey,
+        grant: original,
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_grant_signature" });
+    await expectPredecessorIntact(grantStore, original);
+  });
+
+  it("refreshGrantIfNeeded leaves the store intact when copied grant fields change", async () => {
+    const now = Date.parse("2026-06-01T00:00:00.000Z");
+    const original = buildGrant({
+      expires_at: new Date(now + 1_000).toISOString(),
+    });
+    const successor = successorOf(original, { scope: "invoices:read" });
+    const directory = directoryWithAuthor();
+    directory.setRefreshGrant(original.grant.grant_id, successor);
+    const grantStore = new InMemoryGrantStore();
+    await grantStore.save(original);
+
+    await expect(
+      refreshGrantIfNeeded({
+        directory,
+        grantStore,
+        moduleId,
+        privateKey: requesterKeys.privateKey,
+        grant: original,
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "grant_refresh_mismatch" });
+    await expectPredecessorIntact(grantStore, original);
+  });
+
+  it("refreshGrantIfNeeded leaves the store intact when the successor window is expired", async () => {
+    const now = Date.parse("2026-06-01T00:00:00.000Z");
+    const original = buildGrant({
+      expires_at: new Date(now + 1_000).toISOString(),
+    });
+    const successor = successorOf(original, {
+      issued_at: new Date(Date.now() - 120_000).toISOString(),
+      expires_at: new Date(Date.now() - 1_000).toISOString(),
+    });
+    const directory = directoryWithAuthor();
+    directory.setRefreshGrant(original.grant.grant_id, successor);
+    const grantStore = new InMemoryGrantStore();
+    await grantStore.save(original);
+
+    await expect(
+      refreshGrantIfNeeded({
+        directory,
+        grantStore,
+        moduleId,
+        privateKey: requesterKeys.privateKey,
+        grant: original,
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "grant_expired" });
+    await expectPredecessorIntact(grantStore, original);
+  });
+
+  it("refreshGrantIfNeeded leaves the store intact when successor dates are invalid", async () => {
+    const now = Date.parse("2026-06-01T00:00:00.000Z");
+    const original = buildGrant({
+      expires_at: new Date(now + 1_000).toISOString(),
+    });
+    const successor = successorOf(original, { expires_at: "not-a-date" });
+    const directory = directoryWithAuthor();
+    directory.setRefreshGrant(original.grant.grant_id, successor);
+    const grantStore = new InMemoryGrantStore();
+    await grantStore.save(original);
+
+    await expect(
+      refreshGrantIfNeeded({
+        directory,
+        grantStore,
+        moduleId,
+        privateKey: requesterKeys.privateKey,
+        grant: original,
+        now,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_grant_dates" });
+    await expectPredecessorIntact(grantStore, original);
   });
 });
 

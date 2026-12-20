@@ -6,9 +6,14 @@ import type {
   SignedGrant,
   SignedGrantRefreshPayload,
 } from "./envelope.js";
+import { canonicalizeObject } from "./canonical.js";
 import { authError } from "./errors.js";
 import { signObject } from "./signing.js";
 import type { GrantStore } from "./store.js";
+import {
+  verifyGrantSignature,
+  verifyGrantValidityWindow,
+} from "./verify.js";
 
 /** Default remaining lifetime at which a grant is refreshed: 60 seconds. */
 export const DEFAULT_GRANT_REFRESH_THRESHOLD_MS = 60_000;
@@ -78,6 +83,37 @@ function resolveNow(now: number | undefined): number {
   return now;
 }
 
+function assertSuccessorPreservesGrant(
+  predecessor: SignedGrant,
+  successor: SignedGrant,
+): void {
+  const previous = predecessor.grant;
+  const next = successor.grant;
+  if (
+    next.holder !== previous.holder ||
+    next.scope !== previous.scope ||
+    next.subject !== previous.subject ||
+    next.requester !== previous.requester ||
+    next.author !== previous.author ||
+    canonicalizeObject(next.constraints) !== canonicalizeObject(previous.constraints)
+  ) {
+    throw authError(
+      "grant_refresh_mismatch",
+      "Refreshed grant does not match the original grant",
+    );
+  }
+}
+
+async function verifyRefreshSuccessor(
+  successor: SignedGrant,
+  predecessor: SignedGrant,
+  directory: DirectoryClient,
+): Promise<void> {
+  await verifyGrantSignature(successor, directory);
+  verifyGrantValidityWindow(successor.grant);
+  assertSuccessorPreservesGrant(predecessor, successor);
+}
+
 /** Build and sign a grant refresh request with the requester module key. */
 export function signGrantRefreshRequest(
   moduleId: string,
@@ -109,7 +145,9 @@ export async function refreshGrant(
     options.grant.grant.grant_id,
     options.privateKey,
   );
-  return options.directory.refreshGrant(signed);
+  const successor = await options.directory.refreshGrant(signed);
+  await verifyRefreshSuccessor(successor, options.grant, options.directory);
+  return successor;
 }
 
 /**
