@@ -76,11 +76,23 @@ export type {
   InviteScopeRequest,
   Invite,
   CreateInviteResponse,
+  GrantRefreshPayload,
+  SignedGrantRefreshPayload,
 } from "./envelope.js";
 export type { DirectoryClient } from "./directory.js";
 export { HttpDirectoryClient, InMemoryDirectoryClient } from "./directory.js";
 export type { GrantStore } from "./store.js";
 export { InMemoryGrantStore } from "./store.js";
+export {
+  DEFAULT_GRANT_REFRESH_THRESHOLD_MS,
+  signGrantRefreshRequest,
+  refreshGrant,
+  refreshGrantIfNeeded,
+} from "./grant-refresh.js";
+export type {
+  RefreshGrantOptions,
+  RefreshGrantIfNeededOptions,
+} from "./grant-refresh.js";
 export type { FileStore, StoredFile } from "./file-store.js";
 export { InMemoryFileStore } from "./file-store.js";
 export {

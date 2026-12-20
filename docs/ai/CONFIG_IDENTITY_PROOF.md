@@ -1,6 +1,6 @@
 # Config Identity Proof
 
-This document describes the cross-repo **config identity proof** feature. The module-sdk implementation is the reference; other repos follow the protocol defined here and in [HUGLO_SPECIFICATION.md](./HUGLO_SPECIFICATION.md) §7.6.
+This document describes the cross-repo **config identity proof** feature. The module-sdk implementation is the reference; other repos follow the protocol defined here and in [HUGLO_SPECIFICATION.md](./HUGLO_SPECIFICATION.md) §7.7.
 
 ## Problem
 
@@ -52,7 +52,7 @@ POST /directory/config-assertions
 
 ## Proof shape
 
-See HUGLO_SPECIFICATION.md §7.6.1.
+See HUGLO_SPECIFICATION.md §7.7.1.
 
 ## SDK surface (module-sdk)
 

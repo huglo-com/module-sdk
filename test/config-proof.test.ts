@@ -147,6 +147,9 @@ describe("config-proof", () => {
         throw new Error("not used");
       },
       exchangeGrants: async () => [],
+      refreshGrant: async () => {
+        throw new Error("not used");
+      },
     };
     let caught: unknown;
     try {

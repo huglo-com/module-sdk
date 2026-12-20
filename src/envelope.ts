@@ -290,3 +290,31 @@ export const CreateInviteResponseSchema = z.object({
 export const GrantExchangeResponseSchema = z.object({
   grants: z.array(SignedGrantSchema),
 });
+
+/** Payload signed by the requester module to refresh a stored grant. */
+export interface GrantRefreshPayload {
+  moduleId: string;
+  grant_id: string;
+  /** ISO 8601 timestamp. */
+  iat: string;
+  /** Single-use replay protection; must be covered by the module signature. */
+  nonce: string;
+}
+
+export interface SignedGrantRefreshPayload {
+  payload: GrantRefreshPayload;
+  /** ed25519 over JCS(payload) by the requester module */
+  signature: string;
+}
+
+export const GrantRefreshPayloadSchema = z.object({
+  moduleId: z.string(),
+  grant_id: z.string(),
+  iat: z.string(),
+  nonce: z.string(),
+});
+
+export const SignedGrantRefreshPayloadSchema = z.object({
+  payload: GrantRefreshPayloadSchema,
+  signature: z.string(),
+});

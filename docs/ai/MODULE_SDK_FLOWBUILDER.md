@@ -2,7 +2,7 @@
 
 This document tracks work to extract **flowbuilder-specific** conventions from core `@huglo/module-sdk` into a separate extension package. Core SDK should remain host-agnostic federation + module runtime; flowbuilder wiring lives here.
 
-Related: [CONFIG_IDENTITY_PROOF.md](./CONFIG_IDENTITY_PROOF.md), [HUGLO_SPECIFICATION.md](./HUGLO_SPECIFICATION.md) §7.6.
+Related: [CONFIG_IDENTITY_PROOF.md](./CONFIG_IDENTITY_PROOF.md), [HUGLO_SPECIFICATION.md](./HUGLO_SPECIFICATION.md) §7.7.
 
 ## Problem
 
