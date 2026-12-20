@@ -90,6 +90,24 @@ const result = await module.call({
 
 Protected scopes require a grant from the user. See [`docs/ai/HUGLO_SPECIFICATION.md`](docs/ai/HUGLO_SPECIFICATION.md) for the grant protocol.
 
+### Refresh a grant before it expires
+
+Requester modules can renew a stored grant without a new consent step. `refreshGrantIfNeeded` signs a refresh request with the module key and posts it to the Huglo directory (`https://account.huglo.com` by default). When remaining lifetime is above the threshold, the helper returns the current grant unchanged. The default threshold is 60 seconds.
+
+```typescript
+import { refreshGrantIfNeeded } from "@huglo/module-sdk";
+
+const grant = await refreshGrantIfNeeded({
+  directory,
+  grantStore,
+  moduleId: "billing",
+  privateKey: keyPair.privateKey,
+  grant: storedGrant,
+});
+```
+
+Use `refreshGrant` to refresh immediately. Holder verification of `issued_at` / `expires_at` is unchanged.
+
 ### Open scope (no grant)
 
 ```typescript

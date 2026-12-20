@@ -5,11 +5,13 @@ import { infraError, ModuleError } from "./errors.js";
 import type {
   CreateInviteResponse,
   SignedGrant,
+  SignedGrantRefreshPayload,
   SignedInvitePayload,
 } from "./envelope.js";
 import {
   CreateInviteResponseSchema,
   GrantExchangeResponseSchema,
+  SignedGrantSchema,
 } from "./envelope.js";
 import type { z } from "zod";
 
@@ -86,6 +88,12 @@ export interface DirectoryClient {
   ): Promise<CreateInviteResponse>;
   /** Exchange a single-use code for signed grants. */
   exchangeGrants(code: string): Promise<SignedGrant[]>;
+  /**
+   * Refresh a stored grant. The requester module signs the payload.
+   * `POST /directory/grants/refresh` on the Huglo directory
+   * (default `https://account.huglo.com`).
+   */
+  refreshGrant(signed: SignedGrantRefreshPayload): Promise<SignedGrant>;
 }
 
 interface CacheEntry<T> {
@@ -204,6 +212,11 @@ export class HttpDirectoryClient implements DirectoryClient {
       GrantExchangeResponseSchema,
     );
     return response.grants;
+  }
+
+  async refreshGrant(signed: SignedGrantRefreshPayload): Promise<SignedGrant> {
+    const url = `${this.baseUrl}/directory/grants/refresh`;
+    return this.postJson(url, signed, SignedGrantSchema);
   }
 
   private async refreshRevocationList(): Promise<void> {
@@ -343,6 +356,7 @@ export class InMemoryDirectoryClient implements DirectoryClient {
   private readonly revoked = new Set<string>();
   private readonly inviteResponses = new Map<string, CreateInviteResponse>();
   private readonly exchangeGrantsByCode = new Map<string, SignedGrant[]>();
+  private readonly refreshGrantsById = new Map<string, SignedGrant>();
 
   registerModule(
     moduleId: string,
@@ -377,6 +391,11 @@ export class InMemoryDirectoryClient implements DirectoryClient {
     this.exchangeGrantsByCode.set(code, grants);
   }
 
+  /** Seed refreshGrant response for tests. */
+  setRefreshGrant(grantId: string, grant: SignedGrant): void {
+    this.refreshGrantsById.set(grantId, grant);
+  }
+
   /** Clear all registered modules, users, and revocations (for tests). */
   clear(): void {
     this.modules.clear();
@@ -384,6 +403,7 @@ export class InMemoryDirectoryClient implements DirectoryClient {
     this.revoked.clear();
     this.inviteResponses.clear();
     this.exchangeGrantsByCode.clear();
+    this.refreshGrantsById.clear();
   }
 
   async getModuleKey(moduleId: string, _keyId?: string): Promise<KeyObject> {
@@ -432,5 +452,16 @@ export class InMemoryDirectoryClient implements DirectoryClient {
       throw infraError("code_not_found", `No grants configured for code ${code}`);
     }
     return grants;
+  }
+
+  async refreshGrant(signed: SignedGrantRefreshPayload): Promise<SignedGrant> {
+    const grant = this.refreshGrantsById.get(signed.payload.grant_id);
+    if (!grant) {
+      throw infraError(
+        "refresh_not_configured",
+        `No refresh grant configured for ${signed.payload.grant_id}`,
+      );
+    }
+    return grant;
   }
 }

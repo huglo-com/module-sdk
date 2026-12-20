@@ -58,6 +58,21 @@ describe("directory unit", () => {
       });
     });
 
+    it("refreshGrant throws refresh_not_configured", async () => {
+      const directory = new InMemoryDirectoryClient();
+      await expect(
+        directory.refreshGrant({
+          payload: {
+            moduleId: "mod-1",
+            grant_id: "g-missing",
+            iat: "2026-01-01T00:00:00.000Z",
+            nonce: "00000000-0000-4000-8000-000000000001",
+          },
+          signature: "ed25519:abc",
+        }),
+      ).rejects.toMatchObject({ code: "refresh_not_configured" });
+    });
+
     it("registerUser stores the full huglo:user subject", async () => {
       const keys = generateKeyPair();
       const directory = new InMemoryDirectoryClient();
@@ -308,6 +323,19 @@ describe("directory unit", () => {
         ["isRevoked", (c) => c.isRevoked("g-1")],
         ["createInvite", (c) => c.createInvite("mod-1", signedInvite)],
         ["exchangeGrants", (c) => c.exchangeGrants("code-1")],
+        [
+          "refreshGrant",
+          (c) =>
+            c.refreshGrant({
+              payload: {
+                moduleId: "mod-1",
+                grant_id: "g-1",
+                iat: "2026-01-01T00:00:00.000Z",
+                nonce: "00000000-0000-4000-8000-000000000001",
+              },
+              signature: `ed25519:${keys.publicKeyBase64}`,
+            }),
+        ],
       ];
 
       it.each(directoryCalls)(
